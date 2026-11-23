@@ -1242,6 +1242,62 @@
 
   populateDocuments();
   updateLabels();
+
+  // Public bridge for PFVISA's own print page. This stays inside PFVISA;
+  // it does not load or depend on the separate AutoCollage-byAppDigi site.
+  window.PFVISA_getPhotoDimensions = () => {
+    const dimensions = getDimensions();
+    return {
+      widthMm: dimensions.widthMm,
+      heightMm: dimensions.heightMm,
+      widthPx: dimensions.widthPx,
+      heightPx: dimensions.heightPx,
+      dpi: dimensions.dpi
+    };
+  };
+
+  window.PFVISA_getEditorCropState = () => {
+    if (!sourceImage || originalPreview) return null;
+    const dimensions = getDimensions();
+    const crop = cropRect(
+      sourceImage.naturalWidth,
+      sourceImage.naturalHeight,
+      dimensions.widthPx / dimensions.heightPx
+    );
+    return {
+      crop: { ...crop },
+      sourceWidth: sourceImage.naturalWidth,
+      sourceHeight: sourceImage.naturalHeight,
+      widthPx: dimensions.widthPx,
+      heightPx: dimensions.heightPx
+    };
+  };
+
+  window.PFVISA_renderEditorCrop = (width, height) => {
+    if (!sourceImage || originalPreview) return null;
+    const dimensions = getDimensions();
+    const crop = cropRect(
+      sourceImage.naturalWidth,
+      sourceImage.naturalHeight,
+      dimensions.widthPx / dimensions.heightPx
+    );
+    const output = document.createElement("canvas");
+    output.width = Math.max(1, Math.round(Number(width) || dimensions.widthPx));
+    output.height = Math.max(1, Math.round(Number(height) || dimensions.heightPx));
+    const context = output.getContext("2d", { alpha: false });
+    if (!context) return null;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, output.width, output.height);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(
+      sourceImage,
+      crop.x, crop.y, crop.width, crop.height,
+      0, 0, output.width, output.height
+    );
+    return output;
+  };
+
   window.addEventListener("beforeunload", () => {
     if (sourceUrl) URL.revokeObjectURL(sourceUrl);
   });
