@@ -19,7 +19,7 @@
   const panel = document.createElement("section");
   panel.className = "print-collage-panel";
   panel.innerHTML = `
-    <div class="print-collage-heading"><span class="step">04</span><div><h2>Print / Auto Collage</h2><p>Putar Foto A dan Foto B secara terpisah, lalu susun beberapa ukuran pada satu canvas cetak 10 × 15 cm.</p></div></div>
+    <div class="print-collage-heading"><span class="step">04</span><div><h2>Studio Cetak Foto</h2><p>Atur ukuran, jumlah salinan, dan tata letak foto pada kertas 10 × 15 cm, lalu cetak langsung dari browser.</p></div></div>
     <section class="print-crop-section" aria-label="Penyesuaian crop khusus cetak">
       <div class="print-crop-heading"><div><h3>Foto untuk dicetak</h3><p>Secara default memakai hasil crop dari Editor. Crop ulang hanya jika ingin mengubah komposisi khusus cetak.</p></div><span id="print-crop-state">Menggunakan crop Editor</span></div>
       <button type="button" class="button button-secondary" id="print-recrop-toggle">Crop Ulang Foto</button>
