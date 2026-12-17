@@ -603,7 +603,14 @@
       // Never present the fallback as a country/document compliance target.
       const hasHeadTarget = targetHeadMm != null || targetHeadFraction != null;
       const hasTopTarget = targetTopMm != null;
-      const headFraction = targetHeadFraction != null ? targetHeadFraction : hasHeadTarget ? targetHeadMm / dims.heightMm : 0.72;
+      // Custom dimensions use a deliberately looser 50% head-height target
+      // so Auto Crop does not magnify the face like a tightly framed visa profile.
+      // Exact document-profile targets remain unchanged.
+      const headFraction = targetHeadFraction != null
+        ? targetHeadFraction
+        : hasHeadTarget
+          ? targetHeadMm / dims.heightMm
+          : sizePreset.value === "custom" ? 0.50 : 0.72;
       const topMargin = hasTopTarget ? targetTopMm / dims.heightMm : 0.07;
       const ratio = dims.widthPx / dims.heightPx;
       // Calculate crop scale from the detected head height, rather than using
@@ -791,8 +798,12 @@
       heightPx,
       dpi,
       pixelRange: spec && spec.minPixelWidth ? { minWidth: spec.minPixelWidth, maxWidth: spec.maxPixelWidth || spec.minPixelWidth, minHeight: spec.minPixelHeight || spec.minPixelWidth, maxHeight: spec.maxPixelHeight || spec.maxPixelWidth || spec.minPixelWidth } : null,
-      maxFileKB: spec && spec.maxFileKB ? spec.maxFileKB : null,
-      format: selectedExportFormat(spec)
+      // A custom size is an independent export, not a variation of the
+      // selected visa profile. Do not inherit its file-size cap or forced JPG.
+      maxFileKB: sizePreset.value === "custom" ? null : (spec && spec.maxFileKB ? spec.maxFileKB : null),
+      format: sizePreset.value === "custom"
+        ? (outputFormatSelect ? outputFormatSelect.value : "image/png")
+        : selectedExportFormat(spec)
     };
   }
 
@@ -1127,11 +1138,20 @@
   documentSelect.addEventListener("change", updateRequirements);
   fileInput.addEventListener("change", (event) => loadFile(event.target.files && event.target.files[0]));
   sizePreset.addEventListener("change", () => {
-    customFields.hidden = sizePreset.value !== "custom";
+    const isCustomSize = sizePreset.value === "custom";
+    customFields.hidden = !isCustomSize;
+    if (isCustomSize && outputFormatSelect) {
+      // Start custom-size exports in lossless PNG instead of inheriting a
+      // document profile's JPEG setting.
+      outputFormatSelect.value = "image/png";
+    }
     resetCrop();
     detectedCrop = null;
     renderPhoto();
     if (sourceImage && !originalPreview) detectAndCropFace(sourceImage);
+    if (isCustomSize) {
+      setStatus("Ukuran khusus aktif: ekspor awal menggunakan PNG lossless dan Auto Crop menargetkan tinggi kepala sekitar 50%.", "success");
+    }
   });
 
   autoCropBtn.addEventListener("click", () => {
@@ -1256,9 +1276,16 @@
   dpiSelect.addEventListener("change", renderPhoto);
   if (outputFormatSelect) outputFormatSelect.addEventListener("change", () => {
     const spec = currentPhotoSpec();
-    if (spec && spec.format) {
+    if (sizePreset.value !== "custom" && spec && spec.format) {
       outputFormatSelect.value = spec.format;
       setStatus("Format ditetapkan oleh profil yang dipilih. Verifikasi aturan portal sebelum mengirim.", "error");
+    } else if (sizePreset.value === "custom") {
+      setStatus(
+        outputFormatSelect.value === "image/png"
+          ? "Ukuran khusus: PNG menyimpan detail tanpa kompresi lossy."
+          : "Ukuran khusus: JPG memakai kompresi lossy. Pilih PNG jika ingin mempertahankan detail tanpa kompresi lossy.",
+        "success"
+      );
     }
     updateLabels();
   });
