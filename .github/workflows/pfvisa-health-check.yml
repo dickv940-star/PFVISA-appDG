@@ -42,7 +42,7 @@ jobs:
 
       - name: Check deployed website and critical assets
         env:
-          PFVISA_BASE_URL: ${{ vars.PFVISA_BASE_URL || 'https://dickv940-star.github.io/PFVISA-appDG/' }}
+          PFVISA_BASE_URL: ${{ vars.PFVISA_BASE_URL || 'https://pfvisa-appdg.pages.dev/' }}
         run: node scripts/health-check.mjs
 
       - name: Publish maintenance summary
