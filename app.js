@@ -848,33 +848,17 @@
       return;
     }
 
-    const dimensions = getDimensions();
-    const ratio = dimensions.widthPx / dimensions.heightPx;
-
-    if (previewCanvas.width !== dimensions.widthPx) previewCanvas.width = dimensions.widthPx;
-    if (previewCanvas.height !== dimensions.heightPx) previewCanvas.height = dimensions.heightPx;
-    const context = previewCanvas.getContext("2d", { alpha: false });
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
-
     if (originalPreview) {
-      // Before Auto Crop, show the entire source photo without cutting off
-      // any edges. The output canvas remains at the selected/custom ratio.
-      const scale = Math.min(
-        previewCanvas.width / sourceImage.naturalWidth,
-        previewCanvas.height / sourceImage.naturalHeight
-      );
-      const drawWidth = sourceImage.naturalWidth * scale;
-      const drawHeight = sourceImage.naturalHeight * scale;
-      context.drawImage(
-        sourceImage,
-        (previewCanvas.width - drawWidth) / 2,
-        (previewCanvas.height - drawHeight) / 2,
-        drawWidth,
-        drawHeight
-      );
+      // Preview the complete upload from a display-only bitmap. Never reduce
+      // the source image to the selected print dimensions just because the
+      // user changed the size preset; exports are rendered separately below.
+      const displayScale = Math.min(1, 2400 / Math.max(sourceImage.naturalWidth, sourceImage.naturalHeight));
+      previewCanvas.width = Math.max(1, Math.round(sourceImage.naturalWidth * displayScale));
+      previewCanvas.height = Math.max(1, Math.round(sourceImage.naturalHeight * displayScale));
+      const displayContext = previewCanvas.getContext("2d", { alpha: false });
+      displayContext.imageSmoothingEnabled = true;
+      displayContext.imageSmoothingQuality = "high";
+      displayContext.drawImage(sourceImage, 0, 0, previewCanvas.width, previewCanvas.height);
       previewCanvas.hidden = false;
       emptyState.hidden = true;
       updateLabels();
@@ -885,6 +869,17 @@
       previewCanvas.dispatchEvent(new Event("pfvisa:editor-crop-updated"));
       return;
     }
+
+    const dimensions = getDimensions();
+    const ratio = dimensions.widthPx / dimensions.heightPx;
+
+    if (previewCanvas.width !== dimensions.widthPx) previewCanvas.width = dimensions.widthPx;
+    if (previewCanvas.height !== dimensions.heightPx) previewCanvas.height = dimensions.heightPx;
+    const context = previewCanvas.getContext("2d", { alpha: false });
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
 
     const crop = cropRect(sourceImage.naturalWidth, sourceImage.naturalHeight, ratio);
     const outsideSource =
@@ -1045,19 +1040,20 @@
     updateLabels();
   }
 
-  function pngWithDpi(dataUrl, dpi) {
+  function pngWithDpi(dataUrl, dpiX, dpiY = dpiX) {
     const binary = atob(dataUrl.split(",")[1]);
     const original = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) original[i] = binary.charCodeAt(i);
     // PNG signature (8 bytes) + IHDR chunk (25 bytes) = 33 bytes.
     if (original.length < 33 || String.fromCharCode(...original.slice(12, 16)) !== "IHDR") return original;
-    const ppm = Math.round(dpi / 0.0254);
+    const ppmX = Math.round(dpiX / 0.0254);
+    const ppmY = Math.round(dpiY / 0.0254);
     const chunk = new Uint8Array(21);
     const view = new DataView(chunk.buffer);
     view.setUint32(0, 9, false);
     chunk.set([112, 72, 89, 115], 4); // pHYs
-    view.setUint32(8, ppm, false);
-    view.setUint32(12, ppm, false);
+    view.setUint32(8, ppmX, false);
+    view.setUint32(12, ppmY, false);
     chunk[16] = 1; // pixels per metre
     let crc = 0xffffffff;
     for (let i = 4; i < 17; i++) {
@@ -1095,9 +1091,53 @@
       const dimensions = getDimensions();
       const format = dimensions.format || "image/jpeg";
       const maxBytes = dimensions.maxFileKB ? dimensions.maxFileKB * 1024 : null;
+      let exportCanvas = previewCanvas;
+      let exportWidth = dimensions.widthPx;
+      let exportHeight = dimensions.heightPx;
+      let exportDpiX = dimensions.dpi;
+      let exportDpiY = dimensions.dpi;
+
+      // Custom-size export is pixel-native: crop the original upload directly
+      // and keep every source pixel in the selected crop. Do not first resize
+      // it to a conventional 300-DPI canvas, which silently discards detail.
+      if (sizePreset.value === "custom") {
+        const crop = cropRect(
+          sourceImage.naturalWidth,
+          sourceImage.naturalHeight,
+          dimensions.widthMm / dimensions.heightMm
+        );
+        exportWidth = Math.max(1, Math.round(crop.width));
+        exportHeight = Math.max(1, Math.round(crop.height));
+        exportCanvas = document.createElement("canvas");
+        exportCanvas.width = exportWidth;
+        exportCanvas.height = exportHeight;
+        const exportContext = exportCanvas.getContext("2d", { alpha: false });
+        if (!exportContext) throw new Error("Browser tidak dapat membuat kanvas ekspor resolusi asli");
+        exportContext.fillStyle = "#ffffff";
+        exportContext.fillRect(0, 0, exportWidth, exportHeight);
+        exportContext.imageSmoothingEnabled = true;
+        exportContext.imageSmoothingQuality = "high";
+        const outsideSource = crop.x < 0 || crop.y < 0 ||
+          crop.x + crop.width > sourceImage.naturalWidth ||
+          crop.y + crop.height > sourceImage.naturalHeight;
+        if (outsideSource) {
+          exportContext.drawImage(sourceImage, -crop.x, -crop.y);
+        } else {
+          exportContext.drawImage(
+            sourceImage,
+            crop.x, crop.y, crop.width, crop.height,
+            0, 0, exportWidth, exportHeight
+          );
+        }
+        // Preserve the chosen physical size by writing the effective DPI that
+        // corresponds to the retained source-pixel dimensions.
+        exportDpiX = exportWidth / (dimensions.widthMm / 25.4);
+        exportDpiY = exportHeight / (dimensions.heightMm / 25.4);
+      }
+
       let blob = null;
       if (format === "image/png") {
-        blob = await new Promise((resolve) => previewCanvas.toBlob(resolve, "image/png"));
+        blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, "image/png"));
         if (!blob) throw new Error("Browser gagal membuat PNG");
         if (maxBytes && blob.size > maxBytes) { setStatus("PNG " + Math.ceil(blob.size / 1024) + " KB melebihi batas profil " + dimensions.maxFileKB + " KB. Pilih JPG jika diizinkan portal.", "error"); return; }
       } else {
@@ -1106,7 +1146,7 @@
         // Try high-quality encodes only; if the profile limit cannot be met,
         // explain the conflict instead of returning a visibly degraded photo.
         for (let quality = 0.96; quality >= 0.88 - 0.001; quality -= 0.02) {
-          blob = await new Promise((resolve) => previewCanvas.toBlob(resolve, "image/jpeg", Number(quality.toFixed(2))));
+          blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, "image/jpeg", Number(quality.toFixed(2))));
           if (blob && (!maxBytes || blob.size <= maxBytes)) break;
         }
         if (!blob) throw new Error("Browser gagal membuat JPG");
@@ -1116,10 +1156,10 @@
         }
       }
       let finalBlob = blob;
-      if (format === "image/jpeg") finalBlob = await jpegWithDpi(blob, dimensions.dpi);
+      if (format === "image/jpeg") finalBlob = await jpegWithDpi(blob, exportDpiX);
       if (format === "image/png") {
         const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(blob); });
-        finalBlob = new Blob([pngWithDpi(dataUrl, dimensions.dpi)], { type: "image/png" });
+        finalBlob = new Blob([pngWithDpi(dataUrl, exportDpiX, exportDpiY)], { type: "image/png" });
       }
       if (maxBytes && finalBlob.size > maxBytes) {
         setStatus("File setelah metadata DPI ditambahkan melewati batas profil " + dimensions.maxFileKB + " KB. Pilih format yang diizinkan atau periksa persyaratan portal.", "error");
@@ -1128,10 +1168,13 @@
       const baseName = activeFile ? activeFile.name.replace(/\.[^.]+$/, "") : "pfvisa-photo";
       const extension = format === "image/png" ? "png" : "jpg";
       const link = document.createElement("a");
-      link.download = baseName + "-" + dimensions.widthPx + "x" + dimensions.heightPx + "px." + extension;
+      link.download = baseName + "-" + exportWidth + "x" + exportHeight + "px." + extension;
       const objectUrl = URL.createObjectURL(finalBlob); link.href = objectUrl; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-      setStatus("File " + extension.toUpperCase() + " disiapkan: " + dimensions.widthPx + " × " + dimensions.heightPx + " px, " + Math.ceil(finalBlob.size / 1024) + " KB" + (maxBytes ? " (batas profil " + dimensions.maxFileKB + " KB)" : " (batas file profil belum diketahui)") + ". Metadata DPI disertakan pada file hasil. Periksa portal sebelum mengirim.", "success");
+      const dpiMessage = sizePreset.value === "custom"
+        ? " · resolusi sumber dipertahankan, sekitar " + Math.round((exportDpiX + exportDpiY) / 2) + " DPI pada ukuran fisik pilihan"
+        : " · metadata " + dimensions.dpi + " DPI";
+      setStatus("File " + extension.toUpperCase() + " disiapkan: " + exportWidth + " × " + exportHeight + " px, " + Math.ceil(finalBlob.size / 1024) + " KB" + dpiMessage + ". " + (format === "image/png" ? "PNG tanpa kompresi lossy." : "JPG memakai kompresi lossy.") + " Periksa portal sebelum mengirim.", "success");
     } catch (error) { setStatus("Tidak dapat menyimpan foto: " + (error && error.message ? error.message : "kesalahan ekspor") + ".", "error"); }
   }
   countrySelect.addEventListener("change", populateDocuments);
