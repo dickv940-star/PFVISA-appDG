@@ -37,7 +37,7 @@ jobs:
           node --check sw.js
 
       - name: Validate manifest JSON
-        run: node -e "JSON.parse(require(\u0027fs\u0027).readFileSync(\u0027manifest.json\u0027, \u0027utf8\u0027)); console.log(\u0027manifest.json OK\u0027)"
+        run: node -e 'JSON.parse(require("node:fs").readFileSync("manifest.json", "utf8")); console.log("manifest.json OK")'
 
       - name: Check deployed website and critical assets
         env:
