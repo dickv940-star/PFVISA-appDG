@@ -994,7 +994,7 @@
       cropMode = false;
       cropControls.hidden = true;
       photoFrame.classList.remove("crop-active");
-      cropModeBtn.textContent = "Atur Crop Foto";
+      cropModeBtn.textContent = "Ubah Crop Foto";
       resetCrop();
       fileName.textContent = file.name + " · " + image.naturalWidth + " × " + image.naturalHeight + " px";
       renderPhoto();
@@ -1151,27 +1151,62 @@
       setStatus("Unggah foto terlebih dahulu untuk mulai crop.", "error");
       return;
     }
+
+    if (!cropMode) {
+      // Re-open crop editing from the complete uploaded image, not from the
+      // previously cropped preview. The user can then choose a fresh crop.
+      originalPreview = true;
+      detectedCrop = null;
+      detectedHead = null;
+      resetCrop();
+      cropMode = true;
+    } else {
+      // If the user finishes without touching the full-photo preview, apply
+      // the default aspect-ratio crop so the editor can produce an export.
+      if (originalPreview) {
+        originalPreview = false;
+        detectedCrop = null;
+        detectedHead = null;
+        resetCrop();
+        renderPhoto();
+      }
+      cropMode = false;
+    }
+
+    cropControls.hidden = !cropMode;
+    photoFrame.classList.toggle("crop-active", cropMode);
+    cropModeBtn.textContent = cropMode ? "Selesai Atur Crop" : "Ubah Crop Foto";
+    setStatus(
+      cropMode
+        ? "Foto asli ditampilkan utuh. Atur crop dengan menggeser foto atau memakai kontrol zoom."
+        : "Posisi crop diterapkan. Periksa hasil sebelum menyimpan.",
+      "success"
+    );
+  });
+
+  cropZoomInput.addEventListener("input", () => {
     if (originalPreview) {
       originalPreview = false;
       detectedCrop = null;
       detectedHead = null;
       resetCrop();
     }
-    cropMode = !cropMode;
-    cropControls.hidden = !cropMode;
-    photoFrame.classList.toggle("crop-active", cropMode);
-    cropModeBtn.textContent = cropMode ? "Selesai Atur Crop" : "Atur Crop Foto";
-    setStatus(cropMode ? "Seret foto pada pratinjau untuk mengatur posisi. Gunakan zoom bila perlu." : "Posisi crop diterapkan. Periksa hasil sebelum menyimpan.", "success");
-  });
-
-  cropZoomInput.addEventListener("input", () => {
     cropZoom = clampNumber(cropZoomInput.value, 0.5, 2.5, 1);
     cropZoomLabel.textContent = Math.round(cropZoom * 100) + "%";
     renderPhoto();
   });
 
   previewCanvas.addEventListener("pointerdown", (event) => {
-    if (!cropMode || !sourceImage || originalPreview) return;
+    if (!cropMode || !sourceImage) return;
+    if (originalPreview) {
+      // First interaction switches from the complete source-photo view to
+      // the adjustable aspect-ratio crop.
+      originalPreview = false;
+      detectedCrop = null;
+      detectedHead = null;
+      resetCrop();
+      renderPhoto();
+    }
     dragPoint = { x: event.clientX, y: event.clientY };
     previewCanvas.classList.add("is-dragging");
     if (previewCanvas.setPointerCapture) previewCanvas.setPointerCapture(event.pointerId);
