@@ -2,6 +2,12 @@
 
 PFVISA is a browser-based visa/passport photo editor and print-sheet tool. Image processing runs locally in the visitor browser; the application does not upload source photos to a PFVISA application backend.
 
+## Live application
+
+Production URL: https://pfvisa-appdg.pages.dev
+
+PFVISA is deployed as a separate Cloudflare Pages project and remains independent from the VANNDIK site and AutoCollage.
+
 ## Deploy to Cloudflare Pages
 
 PFVISA is a static site. Connect this public GitHub repository to Cloudflare Pages with:
@@ -37,7 +43,7 @@ GitHub Actions workflow `.github/workflows/pfvisa-health-check.yml` runs on push
 - Service-worker app-shell entries and versioned script references.
 - An incident issue is opened on failure and closed after a successful recovery check.
 
-By default, live checks target the GitHub Pages URL. To monitor the Cloudflare Pages deployment instead, set the repository Actions variable `PFVISA_BASE_URL` to the production HTTPS URL.
+By default, live checks target `https://pfvisa-appdg.pages.dev/`. You can override this with the repository Actions variable `PFVISA_BASE_URL`.
 
 The service worker caches the static app shell for offline use and removes older caches using the `pfvisa-` prefix only. It does not touch AutoCollage caches or files.
 
