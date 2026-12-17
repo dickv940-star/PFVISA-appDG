@@ -1019,7 +1019,7 @@
     emptyState.hidden = false;
     cropMode = false;
     cropControls.hidden = true;
-    cropModeBtn.textContent = "Atur Crop Foto";
+    cropModeBtn.textContent = "Ubah Crop Foto";
     photoFrame.classList.remove("crop-active");
     cropModeBtn.disabled = true;
     autoCropBtn.disabled = true;
