@@ -1090,12 +1090,19 @@
         if (!blob) throw new Error("Browser gagal membuat PNG");
         if (maxBytes && blob.size > maxBytes) { setStatus("PNG " + Math.ceil(blob.size / 1024) + " KB melebihi batas profil " + dimensions.maxFileKB + " KB. Pilih JPG jika diizinkan portal.", "error"); return; }
       } else {
-        for (let quality = 0.92; quality >= 0.49; quality -= 0.06) {
-          blob = await new Promise((resolve) => previewCanvas.toBlob(resolve, "image/jpeg", quality));
+        // Preserve fine facial detail: never silently compress a portrait to
+        // very low JPEG quality just to force a strict file-size limit.
+        // Try high-quality encodes only; if the profile limit cannot be met,
+        // explain the conflict instead of returning a visibly degraded photo.
+        for (let quality = 0.96; quality >= 0.88 - 0.001; quality -= 0.02) {
+          blob = await new Promise((resolve) => previewCanvas.toBlob(resolve, "image/jpeg", Number(quality.toFixed(2))));
           if (blob && (!maxBytes || blob.size <= maxBytes)) break;
         }
         if (!blob) throw new Error("Browser gagal membuat JPG");
-        if (maxBytes && blob.size > maxBytes) { setStatus("JPG masih " + Math.ceil(blob.size / 1024) + " KB, melebihi batas profil " + dimensions.maxFileKB + " KB. Periksa aturan portal atau gunakan foto sumber lain.", "error"); return; }
+        if (maxBytes && blob.size > maxBytes) {
+          setStatus("JPG berkualitas tinggi masih " + Math.ceil(blob.size / 1024) + " KB, melebihi batas profil " + dimensions.maxFileKB + " KB. PFVISA tidak menurunkan kualitas foto secara ekstrem. Gunakan foto sumber yang lebih efisien atau format lain jika portal mengizinkan.", "error");
+          return;
+        }
       }
       let finalBlob = blob;
       if (format === "image/jpeg") finalBlob = await jpegWithDpi(blob, dimensions.dpi);
