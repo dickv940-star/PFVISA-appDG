@@ -1,0 +1,56 @@
+name: PFVISA Health & Maintenance Checks
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pfvisa-health-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-live-health:
+    name: Static validation and live website check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PFVISA only
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate JavaScript syntax
+        run: |
+          node --check app.js
+          node --check print.js
+          node --check install.js
+          node --check sw.js
+
+      - name: Validate manifest JSON
+        run: node -e "JSON.parse(require(\u0027fs\u0027).readFileSync(\u0027manifest.json\u0027, \u0027utf8\u0027)); console.log(\u0027manifest.json OK\u0027)"
+
+      - name: Check deployed website and critical assets
+        env:
+          PFVISA_BASE_URL: https://dickv940-star.github.io/PFVISA-appDG/
+        run: node scripts/health-check.mjs
+
+      - name: Publish maintenance summary
+        if: always()
+        run: |
+          {
+            echo "## PFVISA automated maintenance check"
+            echo "- Repository: PFVISA-appDG"
+            echo "- Checks: JavaScript syntax, manifest JSON, live page and critical assets"
+            echo "- Trigger: ${{ github.event_name }}"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
