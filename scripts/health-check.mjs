@@ -9,7 +9,8 @@ async function get(path) {
   const url = new URL(path, baseUrl);
   const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(path + ": HTTP " + response.status);
-  const contentType = response.headers.get("content-type") || "";\n  return { text: await response.text(), contentType };
+  const contentType = response.headers.get("content-type") || "";
+  return { text: await response.text(), contentType };
 }
 
 try {
@@ -26,8 +27,16 @@ try {
       if (asset === "manifest.json") JSON.parse(result.text);
     } catch (error) { failures.push(String(error)); }
   }
-  for (const marker of ["photo-input", "preview-canvas", "size-preset", "print-page"]) {
+  for (const marker of ["photo-input", "preview-canvas", "size-preset", "download-btn"]) {
     if (!page.text.includes(marker)) failures.push("index.html missing expected feature marker: " + marker);
+  }
+  const printSource = await get("print.js");
+  for (const marker of ["print-page", "print-size-mode", "print-recrop-size-controls"]) {
+    if (!printSource.text.includes(marker)) failures.push("print.js missing expected print feature marker: " + marker);
+  }
+  const swSource = await get("sw.js");
+  for (const asset of ["./index.html", "./style.css", "./app.js", "./print.js", "./install.js", "./manifest.json"]) {
+    if (!swSource.text.includes(asset)) failures.push("Service worker app shell missing: " + asset);
   }
   if (!page.text.includes("app.js?v=") || !page.text.includes("print.js?v=")) failures.push("index.html missing versioned app/print script references");
 } catch (error) { failures.push(String(error)); }
