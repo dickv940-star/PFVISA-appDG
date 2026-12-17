@@ -24,6 +24,11 @@
       <div class="print-crop-heading"><div><h3>Foto untuk dicetak</h3><p>Secara default memakai hasil crop dari Editor. Crop ulang hanya jika ingin mengubah komposisi khusus cetak.</p></div><span id="print-crop-state">Menggunakan crop Editor</span></div>
       <button type="button" class="button button-secondary" id="print-recrop-toggle">Crop Ulang Foto</button>
       <div id="print-recrop-tools" hidden>
+        <section class="print-recrop-size-panel" aria-label="Pengaturan ukuran foto untuk kanvas cetak">
+          <h4>Ukuran pada kanvas cetak</h4>
+          <p>Pilih satu atau dua ukuran foto sekaligus, atur dimensi khusus dan jumlah salinan. Semua ukuran akan disusun pada satu lembar 10 × 15 cm.</p>
+          <div id="print-recrop-size-controls" class="print-recrop-size-grid"></div>
+        </section>
         <div class="print-recrop-preview"><canvas id="print-recrop-preview" aria-label="Pratinjau crop ulang untuk cetak"></canvas></div>
         <label for="print-recrop-zoom">Zoom crop <output id="print-recrop-zoom-value">100%</output></label>
         <input id="print-recrop-zoom" type="range" min="1" max="2.5" value="1" step="0.05">
@@ -127,6 +132,16 @@
     #print-crop-state{flex:0 0 auto;padding:6px 9px;border-radius:999px;background:#e1f3ec;color:#08745f;font-size:10px;font-weight:800}
     #print-recrop-toggle{width:100%}
     #print-recrop-tools{margin-top:14px}
+    .print-recrop-size-panel{margin:0 0 14px;padding:14px;border:1px solid #d8e7e4;border-radius:12px;background:#fff}
+    .print-recrop-size-panel h4{margin:0;color:#183b46;font-size:13px}
+    .print-recrop-size-panel>p{margin:4px 0 12px;color:#627587;font-size:11px;line-height:1.55}
+    .print-recrop-size-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:end}
+    .print-recrop-size-grid>label{display:block;margin:0;color:#39475a;font-size:11px;font-weight:750}
+    .print-recrop-size-grid>select,.print-recrop-size-grid>input{width:100%;min-width:0;min-height:40px;margin-top:5px;padding:0 9px;border:1px solid #d4e1e3;border-radius:9px;background:#fff;color:#142a3b;font:inherit;font-size:12px}
+    .print-recrop-size-grid .print-custom-size{grid-column:1/-1;display:flex;gap:9px;margin:0}
+    .print-recrop-size-grid .print-custom-size[hidden]{display:none}
+    .print-recrop-size-grid .print-custom-size label{flex:1;min-width:0;font-size:11px}
+    .print-recrop-size-grid .print-custom-size input{width:100%;min-height:40px;margin-top:5px;padding:0 9px;border:1px solid #d4e1e3;border-radius:9px;font:inherit;font-size:12px}
     .print-recrop-preview{display:grid;place-items:center;max-height:360px;overflow:hidden;padding:14px;border-radius:12px;background:#eaf0f0}
     #print-recrop-preview{display:block;max-width:min(100%,260px);max-height:330px;width:auto;height:auto;aspect-ratio:3/4;touch-action:none;cursor:grab;background:#fff;box-shadow:0 8px 22px rgba(16,38,59,.16)}
     #print-recrop-preview:active{cursor:grabbing}
@@ -203,6 +218,21 @@
   document.head.appendChild(style);
 
   const $ = (id) => document.getElementById(id);
+  // Reuse the real collage size controls inside the recrop workspace. This
+  // keeps one source of truth while making mixed-size sheet setup available
+  // exactly where the user adjusts the print crop.
+  const recropSizeControls = $("print-recrop-size-controls");
+  const collageControls = panel.querySelector(".print-collage-controls");
+  [
+    'label[for="print-size-mode"]', "#print-size-mode",
+    'label[for="print-size-a"]', "#print-size-a",
+    'label[for="print-count-a"]', "#print-count-a", "#print-custom-a",
+    'label[for="print-size-b"]', "#print-size-b",
+    'label[for="print-count-b"]', "#print-count-b", "#print-custom-b"
+  ].forEach((selector) => {
+    const control = collageControls.querySelector(selector);
+    if (control) recropSizeControls.appendChild(control);
+  });
   const rotations = { A: 0, B: 0 };
   const sizeMode = $("print-size-mode"), sizeA = $("print-size-a"), sizeB = $("print-size-b");
   const countA = $("print-count-a"), countB = $("print-count-b");
@@ -325,7 +355,13 @@
   recropToggle.addEventListener("click", () => {
     if (!printPhotoCanvas.width && !captureEditorCrop()) return;
     recropActive = !recropActive; recropTools.hidden = !recropActive;
-    if (recropActive) recropSizeSnapshot = { a: sizeA.value, b: sizeB.value, sizeOverride: printSizeOverride };
+    if (recropActive) recropSizeSnapshot = {
+      mode: sizeMode.value, a: sizeA.value, b: sizeB.value,
+      countA: countA.value, countB: countB.value,
+      widthA: $("print-width-a").value, heightA: $("print-height-a").value,
+      widthB: $("print-width-b").value, heightB: $("print-height-b").value,
+      sizeOverride: printSizeOverride
+    };
     updateSizeControls();
     if (recropActive) {
       // Start each edit from the currently visible print crop and keep a
@@ -358,8 +394,15 @@
       printPhotoCanvas.getContext("2d", { alpha: false }).drawImage(committedPrintCanvas, 0, 0);
     }
     if (recropSizeSnapshot) {
+      sizeMode.value = recropSizeSnapshot.mode;
       sizeA.value = recropSizeSnapshot.a;
       sizeB.value = recropSizeSnapshot.b;
+      countA.value = recropSizeSnapshot.countA;
+      countB.value = recropSizeSnapshot.countB;
+      $("print-width-a").value = recropSizeSnapshot.widthA;
+      $("print-height-a").value = recropSizeSnapshot.heightA;
+      $("print-width-b").value = recropSizeSnapshot.widthB;
+      $("print-height-b").value = recropSizeSnapshot.heightB;
       printSizeOverride = recropSizeSnapshot.sizeOverride;
     }
     recropSizeSnapshot = null;
