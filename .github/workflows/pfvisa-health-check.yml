@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: pfvisa-health-check-${{ github.ref }}
@@ -41,7 +42,7 @@ jobs:
 
       - name: Check deployed website and critical assets
         env:
-          PFVISA_BASE_URL: https://dickv940-star.github.io/PFVISA-appDG/
+          PFVISA_BASE_URL: ${{ vars.PFVISA_BASE_URL || 'https://dickv940-star.github.io/PFVISA-appDG/' }}
         run: node scripts/health-check.mjs
 
       - name: Publish maintenance summary
@@ -54,3 +55,30 @@ jobs:
             echo "- Trigger: ${{ github.event_name }}"
             echo "- Result: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update maintenance incident
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "[AUTO] PFVISA health check failed";
+            const { owner, repo } = context.repo;
+            const { data: issues } = await github.rest.issues.listForRepo({ owner, repo, state: "open", per_page: 100 });
+            const existing = issues.find(issue => issue.title === title && !issue.pull_request);
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = `Automated PFVISA maintenance check failed.\n\n- Workflow run: ${runUrl}\n- Commit: ${context.sha}\n- Trigger: ${context.eventName}\n\nPeriksa log workflow sebelum melakukan perubahan produksi.`;
+            if (!existing) await github.rest.issues.create({ owner, repo, title, body, labels: [] });
+
+      - name: Close maintenance incident after recovery
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "[AUTO] PFVISA health check failed";
+            const { owner, repo } = context.repo;
+            const { data: issues } = await github.rest.issues.listForRepo({ owner, repo, state: "open", per_page: 100 });
+            const existing = issues.find(issue => issue.title === title && !issue.pull_request);
+            if (existing) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: existing.number, body: `PFVISA health check recovered. Successful run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}` });
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, state: "closed" });
+            }
