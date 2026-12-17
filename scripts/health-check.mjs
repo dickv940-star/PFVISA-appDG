@@ -1,7 +1,7 @@
 import vm from "node:vm";
 
 const baseUrl = (process.env.PFVISA_BASE_URL || "https://dickv940-star.github.io/PFVISA-appDG/").replace(/\/$/, "") + "/";
-const requiredAssets = ["index.html", "style.css", "app.js", "print.js", "install.js", "manifest.json", "sw.js"];
+const requiredAssets = ["index.html", "style.css", "app.js", "print.js", "install.js", "manifest.json", "sw.js", "logo-192x192.png", "logo-512x512.png"];
 const failures = [];
 const checked = [];
 
@@ -9,7 +9,7 @@ async function get(path) {
   const url = new URL(path, baseUrl);
   const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(path + ": HTTP " + response.status);
-  return { text: await response.text(), contentType: response.headers.get("content-type") || "" };
+  const contentType = response.headers.get("content-type") || "";\n  return { text: await response.text(), contentType };
 }
 
 try {
